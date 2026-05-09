@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../services/api_service.dart';
 
+/// AddPhotosScreen — màn hình thêm ảnh đơn lẻ
+/// Được gọi từ bên ngoài MyPhotosScreen nếu cần
+/// Trên Flutter Web: dùng HTML file input qua image_picker
 class AddPhotosScreen extends StatefulWidget {
   const AddPhotosScreen({super.key});
 
@@ -8,36 +13,43 @@ class AddPhotosScreen extends StatefulWidget {
 }
 
 class _AddPhotosScreenState extends State<AddPhotosScreen> {
-  final List<String> _galleryPhotos = [
-    'https://images.pexels.com/photos/1127119/pexels-photo-1127119.jpeg',
-    'https://images.pexels.com/photos/674010/pexels-photo-674010.jpeg',
-    'https://images.pexels.com/photos/3155666/pexels-photo-3155666.jpeg',
-    'https://images.pexels.com/photos/2161467/pexels-photo-2161467.jpeg',
-    'https://images.pexels.com/photos/164175/pexels-photo-164175.jpeg',
-    'https://images.pexels.com/photos/3408354/pexels-photo-3408354.jpeg',
-    'https://images.pexels.com/photos/1640777/pexels-photo-1640777.jpeg',
-    'https://images.pexels.com/photos/338515/pexels-photo-338515.jpeg',
-  ];
+  final _picker = ImagePicker();
+  bool _isUploading = false;
 
-  final Set<int> _selectedIndices = {};
+  Future<void> _pickAndUpload() async {
+    final XFile? file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (file == null || !mounted) return;
 
-  void _toggleSelection(int index) {
-    setState(() {
-      if (_selectedIndices.contains(index)) {
-        _selectedIndices.remove(index);
-      } else {
-        _selectedIndices.add(index);
-      }
-    });
-  }
+    setState(() => _isUploading = true);
 
-  void _onDone() {
-    if (_selectedIndices.isEmpty) {
-      Navigator.pop(context);
-      return;
+    final result = await ApiService.uploadPhoto(
+        file, AppConstants.defaultUserId);
+
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+
+    if (result != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Upload thành công!'),
+          backgroundColor: Color(0xFF00BFA5),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      // Trả true để màn hình gọi biết cần reload
+      Navigator.pop(context, true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('❌ Upload thất bại, thử lại'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
-    final selected = _selectedIndices.map((i) => _galleryPhotos[i]).toList();
-    Navigator.pop(context, selected);
   }
 
   @override
@@ -47,123 +59,63 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
+        title: const Text('Thêm ảnh',
+            style: TextStyle(
+                color: Colors.black,
+                fontSize: 18,
+                fontWeight: FontWeight.bold)),
+        centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.close, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text('Add Photos',
-            style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w500)),
-        centerTitle: true,
-        actions: [
-          TextButton(
-            onPressed: _onDone,
-            child: Text('DONE',
-                style: TextStyle(
-                    color: _selectedIndices.isNotEmpty
-                        ? const Color(0xFF00BFA5)
-                        : Colors.grey,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(3),
-        child: GridView.builder(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            crossAxisSpacing: 3,
-            mainAxisSpacing: 3,
-          ),
-          itemCount: _galleryPhotos.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) return _buildTakePhotoCell();
-            final photoIndex = index - 1;
-            return _buildPhotoCell(photoIndex, _selectedIndices.contains(photoIndex));
-          },
+          onPressed: () => Navigator.pop(context, false),
         ),
       ),
-    );
-  }
-
-  Widget _buildTakePhotoCell() {
-    return GestureDetector(
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Opening camera...'), duration: Duration(seconds: 1)),
-        );
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFF00BFA5), width: 1.5),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+      body: Center(
+        child: _isUploading
+        // Trạng thái đang upload
+            ? const Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.camera_alt_outlined, color: Color(0xFF00BFA5), size: 32),
-            SizedBox(height: 6),
-            Text('Take Photo',
+            CircularProgressIndicator(color: Color(0xFF00BFA5)),
+            SizedBox(height: 20),
+            Text('Đang upload ảnh...',
                 style: TextStyle(
-                    color: Color(0xFF00BFA5), fontSize: 12, fontWeight: FontWeight.w500)),
+                    color: Color(0xFF00BFA5),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500)),
           ],
+        )
+        // Nút chọn ảnh
+            : GestureDetector(
+          onTap: _pickAndUpload,
+          child: Container(
+            width: 180,
+            height: 180,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE0F2F1),
+              border: Border.all(
+                  color: const Color(0xFF00BFA5), width: 2),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_a_photo,
+                    size: 56, color: Color(0xFF00BFA5)),
+                SizedBox(height: 12),
+                Text('Bấm để chọn ảnh',
+                    style: TextStyle(
+                        color: Color(0xFF00BFA5),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500)),
+                SizedBox(height: 4),
+                Text('từ thư viện máy tính',
+                    style:
+                    TextStyle(color: Colors.grey, fontSize: 12)),
+              ],
+            ),
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoCell(int photoIndex, bool isSelected) {
-    return GestureDetector(
-      onTap: () => _toggleSelection(photoIndex),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image.network(
-              _galleryPhotos[photoIndex],
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return Container(
-                  color: Colors.grey[200],
-                  child: const Center(
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Color(0xFF00BFA5))),
-                );
-              },
-            ),
-          ),
-          if (isSelected)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Container(color: Colors.black.withOpacity(0.25)),
-            ),
-          Positioned(
-            top: 6,
-            right: 6,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isSelected ? const Color(0xFF00BFA5) : Colors.transparent,
-                border: Border.all(
-                    color: isSelected ? const Color(0xFF00BFA5) : Colors.white, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1))
-                ],
-              ),
-              child: isSelected
-                  ? const Icon(Icons.check, color: Colors.white, size: 14)
-                  : null,
-            ),
-          ),
-        ],
       ),
     );
   }

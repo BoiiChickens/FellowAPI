@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 import 'edit_profile_screen.dart';
+import 'my_photos_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -9,25 +11,40 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool notificationsEnabled = true;
+  Map<String, dynamic>? userData;
+  bool _isLoading = true;
+  final String userId = AppConstants.defaultUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    final data = await ApiService.getUser(userId);
+    if (mounted) {
+      setState(() {
+        userData = data;
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: const Text('Settings',
-            style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w500)),
-        centerTitle: true,
-      ),
-      body: Column(
+      appBar: AppBar(title: const Text('Settings'), centerTitle: true),
+      body: _isLoading
+          ? const Center(
+          child: CircularProgressIndicator(color: Color(0xFF00BFA5)))
+          : ListView(
         children: [
-          const SizedBox(height: 16),
+          // ── Profile card ────────────────────────────────────────
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
+            margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: const Color(0xFF00BFA5),
@@ -35,93 +52,112 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    image: const DecorationImage(
-                      image: NetworkImage(
-                          'https://images.pexels.com/photos/414612/pexels-photo-414612.jpeg'),
+                // Avatar
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: Colors.white24,
+                  child: ClipOval(
+                    child: Image.network(
+                      userData?['avatarUrl'] ?? '',
+                      width: 60,
+                      height: 60,
                       fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.person,
+                        size: 36,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 16),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Quang Thắng',
-                          style: TextStyle(
-                              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                      SizedBox(height: 4),
-                      Text('Traveler', style: TextStyle(color: Colors.white70, fontSize: 14)),
+                      Text(
+                        _fullName(),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18),
+                      ),
+                      const Text('View Profile',
+                          style: TextStyle(color: Colors.white70)),
                     ],
                   ),
                 ),
-                GestureDetector(
-                  onTap: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => const EditProfileScreen())),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.white.withOpacity(0.3), width: 1),
-                    ),
-                    child: const Text('EDIT PROFILE',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.5)),
-                  ),
+                // Nút edit profile
+                IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.white),
+                  tooltip: 'Chỉnh sửa profile',
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const EditProfileScreen()),
+                    );
+                    _loadData();
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          _buildSettingItem(icon: Icons.notifications_outlined, title: 'Notifications', hasSwitch: true),
-          _buildSettingItem(icon: Icons.language, title: 'Languages', hasArrow: true),
-          _buildSettingItem(icon: Icons.payment, title: 'Payment', hasArrow: true),
-          _buildSettingItem(icon: Icons.shield_outlined, title: 'Privacy & Policies', hasArrow: true),
-          _buildSettingItem(icon: Icons.feedback_outlined, title: 'Feedback', hasArrow: true),
-          _buildSettingItem(icon: Icons.bar_chart_outlined, title: 'Usage', hasArrow: true),
-          const Spacer(),
-          TextButton(
-            onPressed: () {},
-            child: const Text('Sign out', style: TextStyle(color: Colors.grey, fontSize: 16)),
+
+          // ── Menu items ──────────────────────────────────────────
+          _menuTile(
+            icon: Icons.photo_library_outlined,
+            label: 'My Photos',
+            subtitle: 'Xem, quản lý ảnh và đặt ảnh đại diện',
+            onTap: () async {
+              // ✅ Nhận true nếu user vừa đặt avatar mới → reload
+              final avatarChanged = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const MyPhotosScreen()),
+              );
+              if (avatarChanged == true) _loadData();
+            },
           ),
-          const SizedBox(height: 32),
+
+          _menuTile(
+            icon: Icons.notifications_outlined,
+            label: 'Notifications',
+            onTap: () {},
+          ),
+
+          _menuTile(
+            icon: Icons.language_outlined,
+            label: 'Languages',
+            onTap: () {},
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildSettingItem({
+  String _fullName() {
+    final first = userData?['firstName'] ?? '';
+    final last = userData?['lastName'] ?? '';
+    final full = '$first $last'.trim();
+    return full.isEmpty ? 'Người dùng' : full;
+  }
+
+  Widget _menuTile({
     required IconData icon,
-    required String title,
-    bool hasSwitch = false,
-    bool hasArrow = false,
+    required String label,
+    String? subtitle,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Row(
-        children: [
-          Icon(icon, color: Colors.black87, size: 24),
-          const SizedBox(width: 16),
-          Expanded(
-              child: Text(title, style: const TextStyle(color: Colors.black87, fontSize: 16))),
-          if (hasSwitch)
-            Switch(
-              value: notificationsEnabled,
-              onChanged: (value) => setState(() => notificationsEnabled = value),
-              activeColor: const Color(0xFF00BFA5),
-            ),
-          if (hasArrow) const Icon(Icons.chevron_right, color: Colors.grey, size: 24),
-        ],
-      ),
+    return ListTile(
+      leading: Icon(icon, color: const Color(0xFF00BFA5)),
+      title: Text(label,
+          style: const TextStyle(fontWeight: FontWeight.w500)),
+      subtitle: subtitle != null
+          ? Text(subtitle, style: TextStyle(color: Colors.grey[500], fontSize: 12))
+          : null,
+      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+      onTap: onTap,
     );
   }
 }

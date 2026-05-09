@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -11,10 +12,66 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _currentPasswordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _retypePasswordController = TextEditingController();
+  bool _isLoading = false;
 
-  bool _obscureCurrent = true;
-  bool _obscureNew = true;
-  bool _obscureRetype = true;
+  final String userId = AppConstants.defaultUserId; // ✅ Dùng constant chung
+
+  Future<void> _onSave() async {
+    final current = _currentPasswordController.text;
+    final newPass = _newPasswordController.text;
+    final retype = _retypePasswordController.text;
+
+    // 1. Kiểm tra rỗng
+    if (current.isEmpty || newPass.isEmpty || retype.isEmpty) {
+      _showMsg('Vui lòng nhập đầy đủ các trường mật khẩu', Colors.orange);
+      return;
+    }
+
+    // ✅ FIX: Validate độ dài tối thiểu
+    if (newPass.length < 6) {
+      _showMsg('Mật khẩu mới phải có ít nhất 6 ký tự', Colors.orange);
+      return;
+    }
+
+    // 2. Kiểm tra khớp
+    if (newPass != retype) {
+      _showMsg('Mật khẩu nhập lại không khớp', Colors.red);
+      return;
+    }
+
+    // ✅ FIX: Không cho đổi sang mật khẩu giống cũ
+    if (current == newPass) {
+      _showMsg('Mật khẩu mới phải khác mật khẩu cũ', Colors.orange);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    final success =
+    await ApiService.changePassword(userId, current, newPass);
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (success) {
+      _showMsg('✅ Đổi mật khẩu thành công!', const Color(0xFF00BFA5));
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted) Navigator.pop(context);
+      });
+    } else {
+      _showMsg('❌ Mật khẩu cũ sai hoặc lỗi máy chủ', Colors.red);
+    }
+  }
+
+  void _showMsg(String msg, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: color,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -24,108 +81,66 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     super.dispose();
   }
 
-  void _onSave() {
-    if (_currentPasswordController.text.isEmpty ||
-        _newPasswordController.text.isEmpty ||
-        _retypePasswordController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Please fill in all fields'), backgroundColor: Colors.red));
-      return;
-    }
-    if (_newPasswordController.text != _retypePasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Passwords do not match'), backgroundColor: Colors.red));
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Password changed successfully'),
-        backgroundColor: Color(0xFF00BFA5)));
-    Navigator.pop(context);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
         title: const Text('Change Password',
-            style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w500)),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         centerTitle: true,
         actions: [
-          TextButton(
+          _isLoading
+              ? const Center(
+            child: Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Color(0xFF00BFA5)),
+              ),
+            ),
+          )
+              : TextButton(
             onPressed: _onSave,
             child: const Text('SAVE',
                 style: TextStyle(
-                    color: Color(0xFF00BFA5), fontSize: 14, fontWeight: FontWeight.w600)),
+                    color: Color(0xFF00BFA5),
+                    fontWeight: FontWeight.bold)),
           ),
         ],
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 16),
-            _buildPasswordField(
-              label: 'Current Password',
-              controller: _currentPasswordController,
-              obscure: _obscureCurrent,
-              onToggle: () => setState(() => _obscureCurrent = !_obscureCurrent),
-            ),
-            const SizedBox(height: 32),
-            _buildPasswordField(
-              label: 'New Password',
-              controller: _newPasswordController,
-              obscure: _obscureNew,
-              onToggle: () => setState(() => _obscureNew = !_obscureNew),
-            ),
-            const SizedBox(height: 32),
-            _buildPasswordField(
-              label: 'Retype New Password',
-              controller: _retypePasswordController,
-              obscure: _obscureRetype,
-              onToggle: () => setState(() => _obscureRetype = !_obscureRetype),
-            ),
+            _buildField('Current Password', _currentPasswordController),
+            const SizedBox(height: 20),
+            _buildField('New Password', _newPasswordController),
+            const SizedBox(height: 20),
+            _buildField('Retype New Password', _retypePasswordController),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPasswordField({
-    required String label,
-    required TextEditingController controller,
-    required bool obscure,
-    required VoidCallback onToggle,
-  }) {
+  Widget _buildField(String label, TextEditingController controller) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
             style: const TextStyle(
-                color: Colors.black87, fontSize: 14, fontWeight: FontWeight.w500)),
-        const SizedBox(height: 8),
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.black54)),
         TextField(
           controller: controller,
-          obscureText: obscure,
-          decoration: InputDecoration(
-            border: const UnderlineInputBorder(),
-            enabledBorder:
-                const UnderlineInputBorder(borderSide: BorderSide(color: Colors.grey)),
-            focusedBorder: const UnderlineInputBorder(
+          obscureText: true,
+          decoration: const InputDecoration(
+            focusedBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: Color(0xFF00BFA5))),
-            contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            suffixIcon: IconButton(
-              icon: Icon(obscure ? Icons.visibility_off : Icons.visibility,
-                  color: Colors.grey, size: 20),
-              onPressed: onToggle,
-            ),
           ),
         ),
       ],

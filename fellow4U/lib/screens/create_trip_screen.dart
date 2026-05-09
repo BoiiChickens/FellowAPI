@@ -1,115 +1,240 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart'; // Đảm bảo đường dẫn này đúng
+import '../services/api_service.dart';
 import 'trip_detail_screen.dart';
 
 class CreateNewTripScreen extends StatefulWidget {
   const CreateNewTripScreen({super.key});
-
   @override
   State<CreateNewTripScreen> createState() => _CreateNewTripScreenState();
 }
 
 class _CreateNewTripScreenState extends State<CreateNewTripScreen> {
-  // Controller để lấy dữ liệu từ giao diện
-  final _locationController = TextEditingController(text: 'Danang, Vietnam');
-  final _dateController = TextEditingController();
-  final _fromTimeController = TextEditingController();
-  final _toTimeController = TextEditingController();
+  final _locationController = TextEditingController();
   final _feeController = TextEditingController();
-  int numberOfTravelers = 1;
+  int _travelers = 1; // Số lượng người, mặc định 1
   bool _isLoading = false;
 
-  static const Color primaryTeal = Color(0xFF00C4A0);
+  @override
+  void dispose() {
+    _locationController.dispose();
+    _feeController.dispose();
+    super.dispose();
+  }
 
-  // Hàm xử lý lưu dữ liệu lên MongoDB
-  Future<void> _handleSaveTrip() async {
+  void _decreaseTravelers() {
+    if (_travelers > 1) setState(() => _travelers--);
+  }
+
+  void _increaseTravelers() {
+    if (_travelers < 20) setState(() => _travelers++); // Giới hạn tối đa 20
+  }
+
+  Future<void> _handleCreate() async {
+    final location = _locationController.text.trim();
+    final feeText = _feeController.text.trim();
+
+    if (location.isEmpty || feeText.isEmpty) {
+      _showSnack("Vui lòng nhập đầy đủ thông tin");
+      return;
+    }
+
+    final fee = double.tryParse(feeText);
+    if (fee == null || fee < 0) {
+      _showSnack("Chi phí phải là số hợp lệ");
+      return;
+    }
+
     setState(() => _isLoading = true);
+
     try {
-      final tripData = {
-        "location": _locationController.text,
-        "date": _dateController.text,
-        "fromTime": _fromTimeController.text,
-        "toTime": _toTimeController.text,
-        "fee": _feeController.text,
-        "travelers": numberOfTravelers,
+      final data = {
+        "location": location,
+        "fee": feeText,
+        "date": "21/11",
+        "travelers": _travelers, // ✅ Dùng số người đã chọn
+        "fromTime": "08:00",
+        "toTime": "17:00",
       };
 
-      // Gọi API gửi lên Node.js
-      await ApiService.createTrip(tripData);
+      final success = await ApiService.createTrip(data);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✅ Chuyến đi đã được lưu!')),
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      if (success) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const TripDetailPage()),
         );
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const TripDetailPage()));
+      } else {
+        _showSnack("Lỗi: Không thể lưu chuyến đi");
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('❌ Lỗi: $e')),
-        );
+        setState(() => _isLoading = false);
+        _showSnack("Đã xảy ra lỗi: $e");
       }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create New Trip', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        title: const Text("Create Trip",
+            style: TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTextField("Location", _locationController),
-            const SizedBox(height: 15),
-            _buildTextField("Date", _dateController),
-            const SizedBox(height: 15),
-            _buildTravelersCounter(),
-            const SizedBox(height: 30),
-
-            // Nút DONE với trạng thái Loading
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _handleSaveTrip,
-                style: ElevatedButton.styleFrom(backgroundColor: primaryTeal),
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('DONE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            // ── Location ──────────────────────────────────────────────
+            TextField(
+              controller: _locationController,
+              decoration: const InputDecoration(
+                labelText: "Location",
+                hintText: "e.g. Danang, Vietnam",
+                prefixIcon: Icon(Icons.location_on_outlined,
+                    color: Color(0xFF00BFA5)),
+                focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF00BFA5))),
               ),
+            ),
+            const SizedBox(height: 24),
+
+            // ── Fee ───────────────────────────────────────────────────
+            TextField(
+              controller: _feeController,
+              decoration: const InputDecoration(
+                labelText: "Fee (\$)",
+                prefixIcon:
+                Icon(Icons.attach_money, color: Color(0xFF00BFA5)),
+                focusedBorder: UnderlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFF00BFA5))),
+              ),
+              keyboardType:
+              const TextInputType.numberWithOptions(decimal: true),
+            ),
+            const SizedBox(height: 32),
+
+            // ── Số lượng người ────────────────────────────────────────
+            const Text(
+              "Số lượng người",
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.black54),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey[300]!),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.people_outline, color: Color(0xFF00BFA5)),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text("Travelers",
+                        style: TextStyle(fontSize: 16, color: Colors.black87)),
+                  ),
+                  // Nút giảm
+                  GestureDetector(
+                    onTap: _decreaseTravelers,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: _travelers > 1
+                            ? const Color(0xFF00BFA5)
+                            : Colors.grey[200],
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.remove,
+                        color: _travelers > 1 ? Colors.white : Colors.grey,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                  // Số hiển thị
+                  Container(
+                    width: 48,
+                    alignment: Alignment.center,
+                    child: Text(
+                      "$_travelers",
+                      style: const TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  // Nút tăng
+                  GestureDetector(
+                    onTap: _increaseTravelers,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: _travelers < 20
+                            ? const Color(0xFF00BFA5)
+                            : Colors.grey[200],
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.add,
+                        color: _travelers < 20 ? Colors.white : Colors.grey,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Gợi ý người dùng
+            if (_travelers >= 5)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  "💡 Nhóm ${_travelers} người — hãy đặt sớm để có giá tốt!",
+                  style:
+                  const TextStyle(color: Color(0xFF00BFA5), fontSize: 12),
+                ),
+              ),
+
+            const SizedBox(height: 40),
+
+            // ── Button DONE ───────────────────────────────────────────
+            _isLoading
+                ? const Center(
+                child: CircularProgressIndicator(
+                    color: Color(0xFF00BFA5)))
+                : ElevatedButton(
+              onPressed: _handleCreate,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00BFA5),
+                minimumSize: const Size(double.infinity, 55),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text("DONE",
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold)),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildTextField(String label, TextEditingController controller) {
-    return TextField(
-      controller: controller,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-    );
-  }
-
-  Widget _buildTravelersCounter() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text("Number of travelers", style: TextStyle(fontWeight: FontWeight.bold)),
-        Row(
-          children: [
-            IconButton(icon: const Icon(Icons.remove), onPressed: () => setState(() => numberOfTravelers > 1 ? numberOfTravelers-- : null)),
-            Text('$numberOfTravelers'),
-            IconButton(icon: const Icon(Icons.add), onPressed: () => setState(() => numberOfTravelers++)),
-          ],
-        )
-      ],
     );
   }
 }

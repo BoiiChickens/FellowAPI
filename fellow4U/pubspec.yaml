@@ -1,5 +1,5 @@
 name: fellow4u
-description: "A new Flutter project."
+description: "Dự án ứng dụng du lịch Fellow4U - Flutter Web & Mobile."
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -10,9 +10,18 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
-  dio: ^5.4.1        # Chỉ để lại một dòng này thôi
+
+  # Thư viện kết nối API (HTTP Client)
+  dio: ^5.4.1
+
+  # Quản lý trạng thái ứng dụng
   provider: ^6.1.1
-  shared_preferences: ^2.2.2 # Lưu trữ Token JWT nếu có login
+
+  # Lưu trữ dữ liệu tạm thời (Token, Settings)
+  shared_preferences: ^2.2.2
+
+  # Thư viện chọn ảnh từ thiết bị/máy tính
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -21,5 +30,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Cấu hình chứa các tài nguyên ảnh nội bộ
   assets:
     - assets/images/
