@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-// Đảm bảo đường dẫn import này khớp với cấu trúc thư mục của bạn
 import 'screens/create_trip_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/login_screen.dart';
+import 'services/auth_service.dart';
 
-void main() {
-  // Đảm bảo các dịch vụ hệ thống của Flutter được khởi tạo trước khi chạy app
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+  // Kiểm tra đã đăng nhập chưa trước khi render
+  final loggedIn = await AuthService.isLoggedIn();
+  runApp(MyApp(isLoggedIn: loggedIn));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final bool isLoggedIn;
+  const MyApp({super.key, required this.isLoggedIn});
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +21,6 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Fellow4U Travel App',
       theme: ThemeData(
-        // Sử dụng màu Teal chủ đạo giống trong thiết kế của bạn
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF00C4A0),
           primary: const Color(0xFF00C4A0),
@@ -31,8 +33,9 @@ class MyApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      // Màn hình chính điều hướng
-      home: const MainScreen(),
+      // ✅ Nếu đã đăng nhập → vào thẳng MainScreen
+      // Nếu chưa → vào LoginScreen
+      home: isLoggedIn ? const MainScreen() : const LoginScreen(),
     );
   }
 }
@@ -47,16 +50,54 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
-  // Danh sách các màn hình chính tương ứng với BottomNavigationBar
   final List<Widget> _screens = const [
-    CreateNewTripScreen(), // Tab 1: Tạo chuyến đi (Nơi có nút DONE)
-    SettingsScreen(),      // Tab 2: Cài đặt & Profile (Nơi có nút SAVE)
+    CreateNewTripScreen(),
+    SettingsScreen(),
   ];
+
+  // ✅ Đăng xuất — xóa session và về LoginScreen
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape:
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Đăng xuất',
+            style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text('Bạn có chắc muốn đăng xuất không?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child:
+            const Text('Hủy', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Đăng xuất',
+                style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+    await AuthService.logout();
+    if (!mounted) return;
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Sử dụng IndexedStack để giữ trạng thái của các màn hình khi chuyển tab
       body: IndexedStack(
         index: _currentIndex,
         children: _screens,
@@ -64,36 +105,37 @@ class _MainScreenState extends State<MainScreen> {
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           border: Border(
-            top: BorderSide(color: Color(0xFFEEEEEE), width: 1),
-          ),
+              top: BorderSide(color: Color(0xFFEEEEEE), width: 1)),
         ),
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
-          onTap: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          },
+          onTap: (i) => setState(() => _currentIndex = i),
           selectedItemColor: const Color(0xFF00C4A0),
           unselectedItemColor: Colors.grey,
           backgroundColor: Colors.white,
           elevation: 0,
           type: BottomNavigationBarType.fixed,
           selectedLabelStyle: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+              fontSize: 12, fontWeight: FontWeight.w600),
           unselectedLabelStyle: const TextStyle(fontSize: 12),
-          items: const [
-            BottomNavigationBarItem(
+          items: [
+            const BottomNavigationBarItem(
               icon: Icon(Icons.add_circle_outline),
               activeIcon: Icon(Icons.add_circle),
               label: 'Create Trip',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
               activeIcon: Icon(Icons.person),
               label: 'Profile',
+            ),
+            // ✅ Nút đăng xuất trên bottom bar
+            BottomNavigationBarItem(
+              icon: GestureDetector(
+                onTap: _logout,
+                child: const Icon(Icons.logout),
+              ),
+              label: 'Logout',
             ),
           ],
         ),

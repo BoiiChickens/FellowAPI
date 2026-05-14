@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key});
+  final String userId; // ✅ Nhận userId từ EditProfileScreen
+  const ChangePasswordScreen({super.key, required this.userId});
 
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
@@ -14,32 +15,23 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _retypePasswordController = TextEditingController();
   bool _isLoading = false;
 
-  final String userId = AppConstants.defaultUserId; // ✅ Dùng constant chung
-
   Future<void> _onSave() async {
     final current = _currentPasswordController.text;
     final newPass = _newPasswordController.text;
     final retype = _retypePasswordController.text;
 
-    // 1. Kiểm tra rỗng
     if (current.isEmpty || newPass.isEmpty || retype.isEmpty) {
       _showMsg('Vui lòng nhập đầy đủ các trường mật khẩu', Colors.orange);
       return;
     }
-
-    // ✅ FIX: Validate độ dài tối thiểu
     if (newPass.length < 6) {
       _showMsg('Mật khẩu mới phải có ít nhất 6 ký tự', Colors.orange);
       return;
     }
-
-    // 2. Kiểm tra khớp
     if (newPass != retype) {
       _showMsg('Mật khẩu nhập lại không khớp', Colors.red);
       return;
     }
-
-    // ✅ FIX: Không cho đổi sang mật khẩu giống cũ
     if (current == newPass) {
       _showMsg('Mật khẩu mới phải khác mật khẩu cũ', Colors.orange);
       return;
@@ -47,8 +39,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
     setState(() => _isLoading = true);
 
+    // ✅ Dùng widget.userId thay vì hardcode
     final success =
-    await ApiService.changePassword(userId, current, newPass);
+    await ApiService.changePassword(widget.userId, current, newPass);
 
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -64,13 +57,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 
   void _showMsg(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: color,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: color,
+      duration: const Duration(seconds: 2),
+    ));
   }
 
   @override

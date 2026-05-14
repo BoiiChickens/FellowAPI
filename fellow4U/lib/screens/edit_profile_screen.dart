@@ -3,17 +3,36 @@ import '../services/api_service.dart';
 import 'change_password_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key});
+  final String userId; // ✅ Nhận userId từ SettingsScreen
+  const EditProfileScreen({super.key, required this.userId});
 
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  final _firstNameController = TextEditingController(text: 'Quang');
-  final _lastNameController = TextEditingController(text: 'Thắng');
-  final String userId = AppConstants.defaultUserId; // ✅ Dùng constant chung
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
   bool _isSaving = false;
+  bool _isLoadingUser = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentProfile();
+  }
+
+  // ✅ Load tên hiện tại từ server thay vì hardcode
+  Future<void> _loadCurrentProfile() async {
+    final user = await ApiService.getUser(widget.userId);
+    if (mounted) {
+      setState(() {
+        _firstNameController.text = user?['firstName'] ?? '';
+        _lastNameController.text = user?['lastName'] ?? '';
+        _isLoadingUser = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -23,7 +42,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _handleSave() async {
-    // ✅ FIX: Validate không để trống
     if (_firstNameController.text.trim().isEmpty ||
         _lastNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -35,7 +53,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isSaving = true);
 
     final success = await ApiService.updateProfile(
-      userId,
+      widget.userId,
       _firstNameController.text.trim(),
       _lastNameController.text.trim(),
     );
@@ -45,13 +63,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Cập nhật thông tin thành công!')),
+        const SnackBar(
+            content: Text('✅ Cập nhật thông tin thành công!'),
+            backgroundColor: Color(0xFF00BFA5)),
       );
       Navigator.pop(context);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('❌ Lỗi: Không thể kết nối với server.')),
+            content: Text('❌ Lỗi: Không thể kết nối với server.'),
+            backgroundColor: Colors.red),
       );
     }
   }
@@ -95,7 +116,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
+      body: _isLoadingUser
+          ? const Center(
+          child: CircularProgressIndicator(color: Color(0xFF00BFA5)))
+          : SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
           children: [
@@ -109,7 +133,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => const ChangePasswordScreen()),
+                    builder: (_) => ChangePasswordScreen(
+                        userId: widget.userId),
+                  ),
                 ),
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 child: const Text('Change Password',

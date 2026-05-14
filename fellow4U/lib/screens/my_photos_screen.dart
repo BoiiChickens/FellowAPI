@@ -2,13 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/api_service.dart';
 
-/// MyPhotosScreen — thư viện ảnh của user
-/// - Hiển thị grid ảnh từ MongoDB Atlas
-/// - Tap ảnh → menu: Xem phóng to / Thay ảnh / Xóa
-/// - Ô [+] → chọn ảnh mới từ máy và upload lên server
-/// - Toàn bộ hoạt động trên Flutter Web (Chrome)
 class MyPhotosScreen extends StatefulWidget {
-  const MyPhotosScreen({super.key});
+  final String userId; // ✅ Nhận userId từ SettingsScreen
+  const MyPhotosScreen({super.key, required this.userId});
 
   @override
   State<MyPhotosScreen> createState() => _MyPhotosScreenState();
@@ -17,8 +13,7 @@ class MyPhotosScreen extends StatefulWidget {
 class _MyPhotosScreenState extends State<MyPhotosScreen> {
   List<Map<String, dynamic>> _photos = [];
   bool _isLoading = true;
-  bool _isUploading = false; // trạng thái đang upload (dùng cho overlay)
-
+  bool _isUploading = false;
   final _picker = ImagePicker();
 
   @override
@@ -27,26 +22,19 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     _loadPhotos();
   }
 
-  // ── Tải danh sách ảnh từ MongoDB Atlas ──────────────────────────────────
-
   Future<void> _loadPhotos() async {
     if (!mounted) return;
     setState(() => _isLoading = true);
     final raw = await ApiService.getPhotos();
     if (mounted) {
       setState(() {
-        _photos = raw
-            .whereType<Map<String, dynamic>>()
-            .toList();
+        _photos = raw.whereType<Map<String, dynamic>>().toList();
         _isLoading = false;
       });
     }
   }
 
-  // ── Chọn ảnh mới từ thư viện máy và upload ──────────────────────────────
-
   Future<void> _pickAndUpload({String? replaceId}) async {
-    // Trên Web: image_picker dùng HTML file input, không cần ImageSource.gallery
     final XFile? file = await _picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 85,
@@ -55,29 +43,25 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
 
     setState(() => _isUploading = true);
 
-    // Upload lên server → lưu vào MongoDB Atlas
-    final newPhoto = await ApiService.uploadPhoto(
-        file, AppConstants.defaultUserId);
+    // ✅ Dùng widget.userId thay vì AppConstants.defaultUserId
+    final newPhoto = await ApiService.uploadPhoto(file, widget.userId);
 
     if (!mounted) return;
 
     if (newPhoto != null) {
-      // Nếu là thay ảnh: xóa ảnh cũ khỏi DB và disk
       if (replaceId != null && replaceId.isNotEmpty) {
         await ApiService.deletePhoto(replaceId);
       }
-      // Reload grid từ server
       await _loadPhotos();
       setState(() => _isUploading = false);
-      _showSnack('✅ ${replaceId != null ? "Thay ảnh" : "Upload"} thành công!',
+      _showSnack(
+          '✅ ${replaceId != null ? "Thay ảnh" : "Upload"} thành công!',
           success: true);
     } else {
       setState(() => _isUploading = false);
       _showSnack('❌ Upload thất bại, vui lòng thử lại', success: false);
     }
   }
-
-  // ── Xóa ảnh ─────────────────────────────────────────────────────────────
 
   Future<void> _deletePhoto(Map<String, dynamic> photo) async {
     final id = photo['_id']?.toString() ?? '';
@@ -86,10 +70,12 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape:
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Xóa ảnh',
             style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text('Bạn có chắc muốn xóa ảnh này không?\nHành động này không thể hoàn tác.'),
+        content: const Text(
+            'Bạn có chắc muốn xóa ảnh này không?\nHành động này không thể hoàn tác.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -102,8 +88,8 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                   borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xóa',
-                style: TextStyle(color: Colors.white)),
+            child:
+            const Text('Xóa', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -124,8 +110,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     }
   }
 
-  // ── Bottom sheet khi tap vào ảnh ─────────────────────────────────────────
-
   void _showPhotoOptions(Map<String, dynamic> photo) {
     final url = photo['url'] as String? ?? '';
     final id = photo['_id']?.toString() ?? '';
@@ -138,13 +122,11 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetCtx) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetCtx).viewInsets.bottom,
-        ),
+        padding:
+        EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Handle
             Container(
               margin: const EdgeInsets.only(top: 12, bottom: 8),
               width: 40,
@@ -153,8 +135,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                   color: Colors.grey[300],
                   borderRadius: BorderRadius.circular(2)),
             ),
-
-            // Preview ảnh trong bottom sheet
             if (url.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
@@ -176,20 +156,14 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                     ),
                     errorBuilder: (_, __, ___) => Container(
                       height: 200,
-                      decoration: BoxDecoration(
-                        color: Colors.grey[100],
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      color: Colors.grey[100],
                       child: const Icon(Icons.broken_image,
                           color: Colors.grey, size: 48),
                     ),
                   ),
                 ),
               ),
-
             const Divider(height: 1),
-
-            // ✅ Đặt làm ảnh đại diện
             _sheetTile(
               icon: Icons.account_circle,
               label: 'Đặt làm ảnh đại diện',
@@ -199,8 +173,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 _setAsAvatar(url);
               },
             ),
-
-            // Xem phóng to toàn màn hình
             _sheetTile(
               icon: Icons.fullscreen,
               label: 'Xem phóng to',
@@ -210,8 +182,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 _openFullScreen(url);
               },
             ),
-
-            // Thay bằng ảnh khác
             _sheetTile(
               icon: Icons.swap_horiz,
               label: 'Thay bằng ảnh khác',
@@ -221,8 +191,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 _pickAndUpload(replaceId: id);
               },
             ),
-
-            // Thêm ảnh mới (không thay)
             _sheetTile(
               icon: Icons.add_photo_alternate_outlined,
               label: 'Thêm ảnh mới',
@@ -232,8 +200,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 _pickAndUpload();
               },
             ),
-
-            // Xóa ảnh này
             _sheetTile(
               icon: Icons.delete_outline,
               label: 'Xóa ảnh này',
@@ -243,7 +209,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 _deletePhoto(photo);
               },
             ),
-
             const SizedBox(height: 12),
           ],
         ),
@@ -251,25 +216,20 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     );
   }
 
-  // ✅ Đặt ảnh đã upload làm avatar — cập nhật lên MongoDB Atlas
+  // ✅ Dùng widget.userId thay vì AppConstants.defaultUserId
   Future<void> _setAsAvatar(String url) async {
     if (url.isEmpty) return;
-
     setState(() => _isUploading = true);
-    final ok = await ApiService.updateAvatar(AppConstants.defaultUserId, url);
+    final ok = await ApiService.updateAvatar(widget.userId, url);
     if (!mounted) return;
     setState(() => _isUploading = false);
-
     if (ok) {
       _showSnack('✅ Đã đặt làm ảnh đại diện!', success: true);
-      // Trả về true để SettingsScreen biết cần reload avatar
       Navigator.pop(context, true);
     } else {
       _showSnack('❌ Cập nhật thất bại, thử lại', success: false);
     }
   }
-
-  // ── Xem ảnh phóng to toàn màn hình với pinch-to-zoom ───────────────────
 
   void _openFullScreen(String url) {
     Navigator.push(
@@ -311,8 +271,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
     );
   }
 
-  // ── Helpers ───────────────────────────────────────────────────────────────
-
   Widget _sheetTile({
     required IconData icon,
     required String label,
@@ -336,8 +294,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
       duration: const Duration(seconds: 2),
     ));
   }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -367,15 +323,12 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
       ),
       body: Stack(
         children: [
-          // ── Nội dung chính ───────────────────────────────────────────
           _isLoading
               ? const Center(
-              child: CircularProgressIndicator(
-                  color: Color(0xFF00BFA5)))
+              child: CircularProgressIndicator(color: Color(0xFF00BFA5)))
               : Padding(
             padding: const EdgeInsets.all(12),
             child: _photos.isEmpty
-            // Trạng thái rỗng
                 ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -397,8 +350,7 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                     label: const Text('Thêm ảnh đầu tiên',
                         style: TextStyle(color: Colors.white)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                      const Color(0xFF00BFA5),
+                      backgroundColor: const Color(0xFF00BFA5),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 28, vertical: 14),
                       shape: RoundedRectangleBorder(
@@ -409,7 +361,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                 ],
               ),
             )
-            // Grid ảnh
                 : GridView.builder(
               gridDelegate:
               const SliverGridDelegateWithFixedCrossAxisCount(
@@ -419,7 +370,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
               ),
               itemCount: _photos.length + 1,
               itemBuilder: (ctx, index) {
-                // Ô [+] đầu tiên
                 if (index == 0) {
                   return GestureDetector(
                     onTap: _isUploading
@@ -438,15 +388,13 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                         MainAxisAlignment.center,
                         children: [
                           Icon(Icons.add_photo_alternate,
-                              color: Color(0xFF00BFA5),
-                              size: 32),
+                              color: Color(0xFF00BFA5), size: 32),
                           SizedBox(height: 6),
                           Text('Thêm ảnh',
                               style: TextStyle(
                                   color: Color(0xFF00BFA5),
                                   fontSize: 12,
-                                  fontWeight:
-                                  FontWeight.w500)),
+                                  fontWeight: FontWeight.w500)),
                         ],
                       ),
                     ),
@@ -467,7 +415,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                   );
                 }
 
-                // Ô ảnh — tap để xem options
                 return GestureDetector(
                   onTap: () => _showPhotoOptions(photo),
                   child: ClipRRect(
@@ -478,38 +425,31 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                         Image.network(
                           url,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              Container(
-                                color: Colors.grey[200],
-                                child: const Icon(
-                                    Icons.broken_image,
-                                    color: Colors.grey),
-                              ),
+                          errorBuilder: (_, __, ___) => Container(
+                            color: Colors.grey[200],
+                            child: const Icon(Icons.broken_image,
+                                color: Colors.grey),
+                          ),
                         ),
-                        // Gradient hint
                         Positioned(
                           bottom: 0,
                           left: 0,
                           right: 0,
                           child: Container(
-                            padding:
-                            const EdgeInsets.symmetric(
+                            padding: const EdgeInsets.symmetric(
                                 vertical: 6),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.bottomCenter,
                                 end: Alignment.topCenter,
                                 colors: [
-                                  Colors.black
-                                      .withOpacity(0.45),
+                                  Colors.black.withOpacity(0.45),
                                   Colors.transparent,
                                 ],
                               ),
                             ),
-                            child: const Icon(
-                                Icons.more_horiz,
-                                color: Colors.white,
-                                size: 18),
+                            child: const Icon(Icons.more_horiz,
+                                color: Colors.white, size: 18),
                           ),
                         ),
                       ],
@@ -519,8 +459,6 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
               },
             ),
           ),
-
-          // ── Upload overlay ────────────────────────────────────────────
           if (_isUploading)
             Container(
               color: Colors.black.withOpacity(0.45),
@@ -529,18 +467,15 @@ class _MyPhotosScreenState extends State<MyPhotosScreen> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(16))),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 32, vertical: 28),
+                    padding: EdgeInsets.symmetric(horizontal: 32, vertical: 28),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircularProgressIndicator(
-                            color: Color(0xFF00BFA5)),
+                        CircularProgressIndicator(color: Color(0xFF00BFA5)),
                         SizedBox(height: 16),
                         Text('Đang xử lý...',
                             style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500)),
+                                fontSize: 15, fontWeight: FontWeight.w500)),
                       ],
                     ),
                   ),

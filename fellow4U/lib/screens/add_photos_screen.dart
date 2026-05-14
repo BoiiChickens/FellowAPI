@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/api_service.dart';
 
-/// AddPhotosScreen — màn hình thêm ảnh đơn lẻ
-/// Được gọi từ bên ngoài MyPhotosScreen nếu cần
-/// Trên Flutter Web: dùng HTML file input qua image_picker
 class AddPhotosScreen extends StatefulWidget {
-  const AddPhotosScreen({super.key});
+  final String userId; // ✅ Nhận userId từ MyPhotosScreen
+  const AddPhotosScreen({super.key, required this.userId});
 
   @override
   State<AddPhotosScreen> createState() => _AddPhotosScreenState();
@@ -25,8 +23,8 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
 
     setState(() => _isUploading = true);
 
-    final result = await ApiService.uploadPhoto(
-        file, AppConstants.defaultUserId);
+    // ✅ Dùng widget.userId thay vì hardcode
+    final result = await ApiService.uploadPhoto(file, widget.userId);
 
     if (!mounted) return;
     setState(() => _isUploading = false);
@@ -39,7 +37,6 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      // Trả true để màn hình gọi biết cần reload
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -72,7 +69,6 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
       ),
       body: Center(
         child: _isUploading
-        // Trạng thái đang upload
             ? const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -85,7 +81,6 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
                     fontWeight: FontWeight.w500)),
           ],
         )
-        // Nút chọn ảnh
             : GestureDetector(
           onTap: _pickAndUpload,
           child: Container(
@@ -110,8 +105,8 @@ class _AddPhotosScreenState extends State<AddPhotosScreen> {
                         fontWeight: FontWeight.w500)),
                 SizedBox(height: 4),
                 Text('từ thư viện máy tính',
-                    style:
-                    TextStyle(color: Colors.grey, fontSize: 12)),
+                    style: TextStyle(
+                        color: Colors.grey, fontSize: 12)),
               ],
             ),
           ),
